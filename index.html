@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>타이핑 방어전</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #0a0a0f;
+    color: #e0e0ff;
+    font-family: 'Courier New', monospace;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    overflow: hidden;
+    user-select: none;
+  }
+
+  #hud {
+    width: 100%;
+    max-width: 700px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px 20px;
+    border-bottom: 1px solid #1e1e3a;
+  }
+
+  .hud-item { text-align: center; }
+  .hud-label { font-size: 11px; color: #555580; letter-spacing: 1px; text-transform: uppercase; }
+  .hud-value { font-size: 22px; font-weight: bold; color: #a0a0ff; margin-top: 2px; }
+  #lives-display { color: #ff4466; letter-spacing: 4px; }
+
+  #arena {
+    position: relative;
+    width: 100%;
+    max-width: 700px;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  .word {
+    position: absolute;
+    font-size: 15px;
+    font-weight: bold;
+    padding: 5px 10px;
+    border-radius: 4px;
+    border: 1px solid #2a2a5a;
+    background: #10101e;
+    color: #c0c0ff;
+    letter-spacing: 1px;
+    transition: left 0s;
+    white-space: nowrap;
+  }
+
+  .word.targeted {
+    border-color: #5555ff;
+    background: #15154a;
+    color: #ffffff;
+  }
+
+  .word.targeted .typed-part { color: #44ff99; }
+  .word.targeted .remaining-part { color: #ffffff; }
+
+  .word.danger {
+    border-color: #ff2244;
+    background: #2a0010;
+    color: #ff8899;
+  }
+
+  .explode {
+    position: absolute;
+    pointer-events: none;
+    border-radius: 50%;
+    border: 2px solid #5566ff;
+    animation: explode 0.4s ease-out forwards;
+  }
+
+  @keyframes explode {
+    0% { width: 10px; height: 10px; opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    100% { width: 80px; height: 80px; opacity: 0; transform: translate(-50%, -50%) scale(1); }
+  }
+
+  .miss-flash {
+    position: absolute;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    width: 6px;
+    background: #ff2244;
+    animation: missFlash 0.5s ease-out forwards;
+    pointer-events: none;
+  }
+
+  @keyframes missFlash {
+    0% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+
+  #input-zone {
+    width: 100%;
+    max-width: 700px;
+    padding: 16px 20px;
+    border-top: 1px solid #1e1e3a;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: #07070e;
+  }
+
+  #input-zone .prompt { color: #5555aa; font-size: 18px; }
+
+  #word-input {
+    flex: 1;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: #e0e0ff;
+    font-family: 'Courier New', monospace;
+    font-size: 18px;
+    caret-color: #7777ff;
+  }
+
+  #cursor-blink {
+    width: 2px;
+    height: 22px;
+    background: #7777ff;
+    animation: blink 1s step-end infinite;
+  }
+
+  @keyframes blink { 50% { opacity: 0; } }
+
+  #overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: rgba(10,10,15,0.92);
+    z-index: 10;
+  }
+
+  #overlay h1 {
+    font-size: 36px;
+    color: #a0a0ff;
+    margin-bottom: 8px;
+    letter-spacing: 3px;
+  }
+
+  #overlay .sub {
+    font-size: 14px;
+    color: #555580;
+    margin-bottom: 32px;
+  }
+
+  #overlay .stats {
+    display: flex;
+    gap: 40px;
+    margin-bottom: 36px;
+    text-align: center;
+  }
+
+  #overlay .stat-val { font-size: 28px; color: #7777ff; font-weight: bold; }
+  #overlay .stat-lbl { font-size: 11px; color: #555580; margin-top: 4px; letter-spacing: 1px; }
+
+  #start-btn {
+    padding: 12px 36px;
+    background: transparent;
+    border: 1px solid #5555ff;
+    color: #a0a0ff;
+    font-family: 'Courier New', monospace;
+    font-size: 16px;
+    letter-spacing: 2px;
+    cursor: pointer;
+    border-radius: 4px;
+    transition: background 0.15s, color 0.15s;
+  }
+
+  #start-btn:hover { background: #15154a; color: #ffffff; }
+
+  #combo-notice {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 28px;
+    font-weight: bold;
+    color: #44ff99;
+    pointer-events: none;
+    opacity: 0;
+    text-shadow: 0 0 20px #44ff9988;
+    white-space: nowrap;
+  }
+
+  @keyframes comboAnim {
+    0% { opacity: 1; transform: translate(-50%, -50%) scale(1.3); }
+    100% { opacity: 0; transform: translate(-50%, -80%) scale(1); }
+  }
+
+  #level-badge {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 20px;
+    color: #ffcc44;
+    pointer-events: none;
+    opacity: 0;
+    white-space: nowrap;
+    letter-spacing: 3px;
+  }
+
+  @keyframes levelAnim {
+    0% { opacity: 0; transform: translate(-50%, -50%) scale(0.8); }
+    30% { opacity: 1; transform: translate(-50%, -50%) scale(1.1); }
+    70% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+</style>
+</head>
+<body>
+
+<div id="hud">
+  <div class="hud-item">
+    <div class="hud-label">점수</div>
+    <div class="hud-value" id="score-display">0</div>
+  </div>
+  <div class="hud-item">
+    <div class="hud-label">레벨</div>
+    <div class="hud-value" id="level-display">1</div>
+  </div>
+  <div class="hud-item">
+    <div class="hud-label">콤보</div>
+    <div class="hud-value" id="combo-display">0</div>
+  </div>
+  <div class="hud-item">
+    <div class="hud-label">목숨</div>
+    <div class="hud-value" id="lives-display">♥♥♥</div>
+  </div>
+</div>
+
+<div id="arena">
+  <div id="combo-notice"></div>
+  <div id="level-badge"></div>
+  <div id="overlay">
+    <h1>TYPING DEFENDER</h1>
+    <div class="sub">단어를 타이핑해서 적을 처치하세요</div>
+    <div class="stats" id="final-stats" style="display:none">
+      <div><div class="stat-val" id="final-score">0</div><div class="stat-lbl">최종 점수</div></div>
+      <div><div class="stat-val" id="final-level">1</div><div class="stat-lbl">도달 레벨</div></div>
+      <div><div class="stat-val" id="final-combo">0</div><div class="stat-lbl">최고 콤보</div></div>
+    </div>
+    <button id="start-btn">▶ 시작</button>
+  </div>
+</div>
+
+<div id="input-zone">
+  <span class="prompt">&gt;</span>
+  <input id="word-input" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="여기에 타이핑..." />
+  <div id="cursor-blink"></div>
+</div>
+
+<script>
+const WORDS = [
+  '사과','바나나','고양이','강아지','컴퓨터','키보드','마우스','모니터','인터넷','스마트폰',
+  '자동차','비행기','기차','버스','지하철','학교','병원','도서관','마트','공원',
+  '음악','영화','게임','스포츠','축구','야구','농구','수영','달리기','자전거',
+  '봄','여름','가을','겨울','날씨','구름','비','눈','바람','햇빛',
+  'apple','banana','cloud','dream','earth','flame','grape','heart','ivory','judge',
+  'knight','lemon','magic','ninja','ocean','piano','queen','river','storm','tiger',
+  'ultra','vivid','watch','xenon','yacht','zebra','alpha','brave','cycle','delta',
+  'eagle','focus','giant','hotel','index','joker','karma','laser','music','nerve',
+  'orbit','power','quest','radar','solar','tower','union','vigor','world','extra',
+];
+
+const LONG_WORDS = [
+  '프로그래밍','데이터베이스','알고리즘','인공지능','머신러닝','클라우드','블록체인','사이버보안',
+  'programming','javascript','algorithm','developer','framework','interface','keyboard',
+  'encryption','frequency','generator','highlight','important','knowledge',
+];
+
+const arena = document.getElementById('arena');
+const input = document.getElementById('word-input');
+const scoreEl = document.getElementById('score-display');
+const levelEl = document.getElementById('level-display');
+const comboEl = document.getElementById('combo-display');
+const livesEl = document.getElementById('lives-display');
+const overlay = document.getElementById('overlay');
+const startBtn = document.getElementById('start-btn');
+const comboNotice = document.getElementById('combo-notice');
+const levelBadge = document.getElementById('level-badge');
+const finalStats = document.getElementById('final-stats');
+
+let words = [], score = 0, level = 1, combo = 0, maxCombo = 0;
+let lives = 3, running = false, spawnTimer = null, fallTimer = null;
+let targetWord = null, typed = '';
+let spawnInterval = 2200, fallSpeed = 0.22, wordCount = 0;
+
+function pickWord() {
+  const pool = level >= 4 ? [...WORDS, ...LONG_WORDS] : WORDS;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+function spawnWord() {
+  if (!running) return;
+  const w = pickWord();
+  const el = document.createElement('div');
+  el.className = 'word';
+  el.dataset.word = w;
+  el.dataset.y = 0;
+  el.innerHTML = `<span class="remaining-part">${w}</span>`;
+
+  const arenaW = arena.clientWidth;
+  const pad = 120;
+  el.style.left = Math.floor(Math.random() * (arenaW - pad * 2) + pad) + 'px';
+  el.style.top = '0px';
+  arena.appendChild(el);
+  words.push(el);
+  wordCount++;
+
+  const maxWords = 4 + Math.floor(level / 2);
+  if (words.length < maxWords) {
+    const jitter = spawnInterval * (0.6 + Math.random() * 0.8);
+    spawnTimer = setTimeout(spawnWord, jitter);
+  } else {
+    spawnTimer = setTimeout(spawnWord, spawnInterval * 1.5);
+  }
+}
+
+function fall() {
+  if (!running) return;
+  const arenaH = arena.clientHeight;
+
+  words.forEach(el => {
+    let y = parseFloat(el.dataset.y) + fallSpeed * (1 + level * 0.08);
+    el.dataset.y = y;
+    el.style.top = y + 'px';
+
+    const danger = y > arenaH * 0.65;
+    el.classList.toggle('danger', danger && el !== targetWord);
+
+    if (y + el.offsetHeight >= arenaH) {
+      missWord(el);
+    }
+  });
+
+  fallTimer = requestAnimationFrame(fall);
+}
+
+function missWord(el) {
+  if (!words.includes(el)) return;
+  words = words.filter(w => w !== el);
+  if (el === targetWord) { targetWord = null; typed = ''; input.value = ''; }
+  el.remove();
+
+  lives--;
+  combo = 0;
+  comboEl.textContent = 0;
+  updateLives();
+
+  const flash = document.createElement('div');
+  flash.className = 'miss-flash';
+  arena.appendChild(flash);
+  setTimeout(() => flash.remove(), 500);
+
+  if (lives <= 0) gameOver();
+}
+
+function updateLives() {
+  livesEl.textContent = '♥'.repeat(Math.max(0, lives));
+}
+
+function explodeAt(el) {
+  const rect = el.getBoundingClientRect();
+  const arenaRect = arena.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2 - arenaRect.left;
+  const cy = rect.top + rect.height / 2 - arenaRect.top;
+  const exp = document.createElement('div');
+  exp.className = 'explode';
+  exp.style.left = cx + 'px';
+  exp.style.top = cy + 'px';
+  arena.appendChild(exp);
+  setTimeout(() => exp.remove(), 400);
+}
+
+function showCombo(c) {
+  if (c < 3) return;
+  const msgs = { 3:'COMBO x3!', 5:'COMBO x5!!', 10:'COMBO x10!!!', 20:'UNSTOPPABLE!!!' };
+  let msg = '';
+  for (const k of Object.keys(msgs).reverse()) if (c >= +k) { msg = msgs[k]; break; }
+  if (!msg) return;
+  comboNotice.textContent = msg;
+  comboNotice.style.animation = 'none';
+  void comboNotice.offsetWidth;
+  comboNotice.style.animation = 'comboAnim 0.8s ease-out forwards';
+}
+
+function checkLevelUp() {
+  const newLevel = Math.floor(score / 300) + 1;
+  if (newLevel > level) {
+    level = newLevel;
+    levelEl.textContent = level;
+    spawnInterval = Math.max(700, 2200 - (level - 1) * 180);
+    fallSpeed = Math.min(0.7, 0.22 + (level - 1) * 0.04);
+
+    levelBadge.textContent = `LEVEL ${level}`;
+    levelBadge.style.animation = 'none';
+    void levelBadge.offsetWidth;
+    levelBadge.style.animation = 'levelAnim 1.5s ease-in-out forwards';
+  }
+}
+
+function handleInput(e) {
+  if (!running) return;
+  const val = input.value.trim().toLowerCase();
+  typed = val;
+
+  if (!targetWord) {
+    const match = words.find(w => w.dataset.word.startsWith(val) && val.length > 0);
+    if (match) {
+      targetWord = match;
+      targetWord.classList.add('targeted');
+    }
+  }
+
+  if (targetWord) {
+    const word = targetWord.dataset.word;
+    if (word.startsWith(typed)) {
+      targetWord.innerHTML =
+        `<span class="typed-part">${typed}</span><span class="remaining-part">${word.slice(typed.length)}</span>`;
+
+      if (typed === word) {
+        explodeAt(targetWord);
+        const pts = word.length * 10 * (1 + Math.floor(combo / 5));
+        score += pts;
+        scoreEl.textContent = score;
+        combo++;
+        if (combo > maxCombo) maxCombo = combo;
+        comboEl.textContent = combo;
+        showCombo(combo);
+        checkLevelUp();
+
+        words = words.filter(w => w !== targetWord);
+        targetWord.remove();
+        targetWord = null;
+        typed = '';
+        input.value = '';
+
+        if (words.length < 3 + Math.floor(level / 2)) {
+          clearTimeout(spawnTimer);
+          spawnTimer = setTimeout(spawnWord, 300);
+        }
+      }
+    } else {
+      targetWord.classList.remove('targeted');
+      targetWord.innerHTML = `<span class="remaining-part">${targetWord.dataset.word}</span>`;
+      targetWord = null;
+      typed = '';
+      input.value = '';
+    }
+  }
+}
+
+function startGame() {
+  words.forEach(w => w.remove());
+  words = [];
+  score = 0; level = 1; combo = 0; maxCombo = 0; lives = 3;
+  wordCount = 0; targetWord = null; typed = '';
+  spawnInterval = 2200; fallSpeed = 0.22;
+
+  scoreEl.textContent = 0;
+  levelEl.textContent = 1;
+  comboEl.textContent = 0;
+  updateLives();
+
+  overlay.style.display = 'none';
+  running = true;
+  input.focus();
+
+  spawnWord();
+  fallTimer = requestAnimationFrame(fall);
+}
+
+function gameOver() {
+  running = false;
+  clearTimeout(spawnTimer);
+  cancelAnimationFrame(fallTimer);
+
+  document.getElementById('final-score').textContent = score;
+  document.getElementById('final-level').textContent = level;
+  document.getElementById('final-combo').textContent = maxCombo;
+  finalStats.style.display = 'flex';
+  startBtn.textContent = '▶ 다시 시작';
+  overlay.querySelector('h1').textContent = 'GAME OVER';
+  overlay.querySelector('.sub').textContent = '수고했어요!';
+  overlay.style.display = 'flex';
+}
+
+startBtn.addEventListener('click', startGame);
+input.addEventListener('input', handleInput);
+
+document.addEventListener('keydown', e => {
+  if (!running && e.key === 'Enter') startGame();
+  if (running) input.focus();
+});
+</script>
+</body>
+</html>
